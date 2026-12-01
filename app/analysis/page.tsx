@@ -793,7 +793,7 @@ function ImageUploadCard({
     <section className="rounded-3xl border border-white/10 bg-white/[0.03] p-5 sm:p-6">
       <div className="mb-5">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-400">
-          Obrigatória
+        {side === 'front' ? 'Obrigatória' : 'Opcional'}
         </p>
 
         <h2 className="mt-2 text-xl font-semibold">
@@ -954,6 +954,8 @@ function AnalysisReport({
   const [feedbackError, setFeedbackError] = useState('');
   const [isSavingFeedback, setIsSavingFeedback] = useState(false);
   const [analysisSessionId] = useState(() => crypto.randomUUID());
+  const [showTechnicalDetails, setShowTechnicalDetails] =
+  useState(false);
 
   const ecoScore = calculateEcoScore({
     components: {
@@ -1091,6 +1093,51 @@ function AnalysisReport({
             .human_review_required,
       },
     });
+
+    const normalizedCommercialConfidence =
+    commercialClassification.commercialConfidence <= 1
+      ? commercialClassification.commercialConfidence
+      : commercialClassification.commercialConfidence / 100;
+
+  const requiresTriageReview =
+    commercialClassification.humanReviewRequired ||
+    normalizedCommercialConfidence < 0.75;
+
+  const safeForDirectSorting =
+    !requiresTriageReview &&
+    normalizedCommercialConfidence >= 0.9;
+
+  const triageStatus = requiresTriageReview
+    ? 'SEPARAR PARA REVISÃO'
+    : safeForDirectSorting
+    ? 'ALTA CONFIANÇA — CONFIRME'
+      : 'CONFIRMAR ANTES DE SEPARAR';
+
+  const triageInstruction = requiresTriageReview
+    ? 'Não misture esta placa com o lote principal.'
+    : `Confirme e coloque na categoria: ${commercialClassification.name}`;
+
+  const triageStyle = requiresTriageReview
+    ? {
+        border: 'border-amber-400/30',
+        background: 'bg-amber-400/[0.07]',
+        label: 'text-amber-300',
+        badge: 'border-amber-400/25 bg-amber-400/10 text-amber-300',
+      }
+    : safeForDirectSorting
+      ? {
+          border: 'border-emerald-400/30',
+          background: 'bg-emerald-400/[0.07]',
+          label: 'text-emerald-300',
+          badge:
+            'border-emerald-400/25 bg-emerald-400/10 text-emerald-300',
+        }
+      : {
+          border: 'border-cyan-400/30',
+          background: 'bg-cyan-400/[0.07]',
+          label: 'text-cyan-300',
+          badge: 'border-cyan-400/25 bg-cyan-400/10 text-cyan-300',
+        };
 
   async function saveFeedback(
     classificationCorrect: boolean,
@@ -1255,6 +1302,73 @@ function AnalysisReport({
         </div>
       </div>
 
+      <section className="border-b border-white/10 p-6 sm:p-8">
+        <div
+          className={`rounded-3xl border p-5 sm:p-7 ${triageStyle.border} ${triageStyle.background}`}
+        >
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <p
+                className={`text-xs font-semibold uppercase tracking-[0.2em] ${triageStyle.label}`}
+              >
+                Decisão de triagem
+              </p>
+
+              <h3 className="mt-3 text-2xl font-semibold text-white sm:text-3xl">
+                {commercialClassification.name}
+              </h3>
+
+              <p className="mt-2 text-sm text-white/45">
+                {formatOperationalFamily(
+                  commercialClassification.family,
+                )}
+              </p>
+            </div>
+
+            <span
+              className={`w-fit rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] ${triageStyle.badge}`}
+            >
+              {triageStatus}
+            </span>
+          </div>
+
+          <div className="mt-6 rounded-2xl border border-white/10 bg-black/20 p-5">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/35">
+              O que fazer agora
+            </p>
+
+            <p className="mt-2 text-lg font-semibold leading-7 text-white">
+              {triageInstruction}
+            </p>
+
+            <p className="mt-3 text-sm leading-6 text-white/45">
+              {requiresTriageReview
+                ? 'A evidência visual ainda não é suficiente para uma separação confiável. Encaminhe para conferência.'
+                : 'Confira se a placa corresponde à categoria indicada antes de colocá-la no lote.'}
+            </p>
+          </div>
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            <span className="rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-xs text-white/55">
+              Frente analisada
+            </span>
+
+            <span className="rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-xs text-white/55">
+              {backPreview
+                ? 'Frente e verso analisados'
+                : 'Verso não enviado'}
+            </span>
+
+            <span className="rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-xs text-white/55">
+              Confiança informada pela IA:{' '}
+              {formatPercentage(
+                commercialClassification.commercialConfidence,
+              )}
+            </span>
+          </div>
+        </div>
+      </section>
+
       <div className="grid gap-4 border-b border-white/10 p-6 sm:grid-cols-2 sm:p-8">
         <img
           src={frontPreview}
@@ -1375,11 +1489,23 @@ function AnalysisReport({
           </p>
 
           {feedbackMode === 'saved' ? (
-            <div className="mt-5 rounded-xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-4">
-              <p className="text-sm font-semibold text-emerald-300">
-                Validação registrada com sucesso.
-              </p>
-            </div>
+  <div className="mt-5 rounded-2xl border border-emerald-400/20 bg-emerald-400/10 p-5">
+    <p className="text-sm font-semibold text-emerald-300">
+      Validação registrada com sucesso.
+    </p>
+
+    <p className="mt-2 text-sm leading-6 text-white/45">
+      Esta placa foi registrada. Você já pode seguir para a próxima.
+    </p>
+
+    <button
+      type="button"
+      onClick={onReset}
+      className="mt-5 inline-flex w-full items-center justify-center rounded-xl bg-emerald-400 px-5 py-3.5 text-sm font-semibold text-[#07110d] transition hover:bg-emerald-300 sm:w-auto"
+    >
+      Analisar próxima placa →
+    </button>
+  </div>
           ) : (
             <>
               <div className="mt-5 flex flex-col gap-3 sm:flex-row">
@@ -1487,7 +1613,32 @@ function AnalysisReport({
           )}
         </div>
       </section>
+      <section className="border-b border-white/10 p-6 sm:p-8">
+  <button
+    type="button"
+    onClick={() =>
+      setShowTechnicalDetails((current) => !current)
+    }
+    className="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-4 text-left transition hover:bg-white/[0.06]"
+  >
+    <div>
+      <p className="text-sm font-semibold text-white">
+        Laudo técnico completo
+      </p>
 
+      <p className="mt-1 text-xs leading-5 text-white/35">
+        Identificação, componentes, reciclagem, EcoScore e parecer.
+      </p>
+    </div>
+
+    <span className="ml-4 text-sm font-semibold text-emerald-300">
+      {showTechnicalDetails ? 'Fechar ↑' : 'Ver detalhes ↓'}
+    </span>
+  </button>
+</section>
+
+{showTechnicalDetails && (
+  <>
       <ReportSection title="Identificação">
         <ReportGrid
           items={[
@@ -1693,6 +1844,9 @@ function AnalysisReport({
           </p>
         </div>
       </ReportSection>
+
+      </>
+)}
 
       <div className="flex justify-end border-t border-white/10 p-6 sm:p-8">
         <button
